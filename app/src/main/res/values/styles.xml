@@ -1,0 +1,10 @@
+<resources>
+    <style name="AppTheme" parent="GdsBaseTheme" />
+    <style name="GdsBaseTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#050B14</item>
+        <item name="android:navigationBarColor">#060F1B</item>
+        <item name="android:windowBackground">#050B14</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

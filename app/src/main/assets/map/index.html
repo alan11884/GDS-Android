@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <link rel="stylesheet" href="dist/leaflet.css">
+  <style>
+    html, body { margin:0; width:100%; overflow:hidden; background:#16273e; }
+    #map { width:100%; height:240px; background:#16273e; }
+    #status { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+      z-index:1100; padding:10px 14px; border-radius:10px; background:#0e1b2e;
+      color:white; text-align:center; font:14px/1.4 sans-serif; width:max-content; max-width:62%; }
+    button { display:block; margin:6px auto 0; border:0; border-radius:6px; background:#1565c0;
+      color:white; padding:10px 16px; font:inherit; }
+    [hidden] { display:none; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="status" role="status"><span id="message">Cargando mapa…</span>
+    <button id="retry" hidden onclick="location.reload()">Reintentar</button>
+  </div>
+  <script src="dist/leaflet.js"></script>
+  <script>
+  var statusBox = document.getElementById('status');
+  function showError(message) {
+    document.getElementById('message').textContent = message;
+    document.getElementById('retry').hidden = false;
+    statusBox.hidden = false;
+  }
+  try {
+    // Android WebView can resolve percentage and viewport heights to zero inside a scrolling form.
+    function resizeMap() {
+      var height = (window.innerHeight || 240) + 'px';
+      document.body.style.height = height;
+      document.getElementById('map').style.height = height;
+      if (map) map.invalidateSize({animate:false});
+    }
+    resizeMap();
+    var map = L.map('map').setView([19.4326, -99.1332], 12);
+    map.attributionControl.setPrefix(false);
+    var streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'
+    });
+    var timer;
+    function loading() {
+      clearTimeout(timer);
+      timer = setTimeout(function() { showError("El mapa tarda en cargar. Revisa tu conexión."); }, 10000);
+    }
+    function checkTiles() {
+      clearTimeout(timer);
+      var images = document.querySelectorAll('.leaflet-tile');
+      for (var i = 0; i < images.length; i++) {
+        if (images[i].naturalWidth > 0) {
+          statusBox.hidden = true;
+          return;
+        }
+      }
+      showError("No se cargaron las calles. Revisa tu conexión.");
+    }
+    streets.on('loading', loading).on('load', checkTiles).addTo(map);
+    var marker = null, editable = false;
+    window.syncPin = function(lat, lng, enabled) {
+      editable = enabled;
+      if (lat === null || lng === null) {
+        if (marker) marker.remove();
+        marker = null;
+        return;
+      }
+      if (marker && marker.getLatLng().equals([lat, lng])) return;
+      if (marker) marker.setLatLng([lat, lng]);
+      else marker = L.marker([lat, lng], {interactive:false}).addTo(map);
+      map.setView([lat, lng], 16);
+    };
+    map.on('click', function(e) {
+      if (!editable || !window.AndroidMap) return;
+      var p = e.latlng.wrap();
+      window.AndroidMap.setCoords(p.lat.toFixed(6), p.lng.toFixed(6));
+    });
+    window.addEventListener('resize', resizeMap);
+    requestAnimationFrame(resizeMap);
+    if (window.AndroidMap) window.AndroidMap.ready();
+  } catch (error) {
+    showError("No se pudo iniciar el mapa.");
+  }
+  </script>
+</body>
+</html>

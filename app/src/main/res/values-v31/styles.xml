@@ -1,0 +1,6 @@
+<resources>
+    <style name="AppTheme" parent="GdsBaseTheme">
+        <item name="android:windowSplashScreenBackground">#050B14</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/gds_icon_foreground</item>
+    </style>
+</resources>
