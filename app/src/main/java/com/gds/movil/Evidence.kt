@@ -9,16 +9,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
 import java.io.File
 import androidx.compose.ui.Alignment
@@ -180,14 +184,109 @@ private fun readGallery(context:Context,uri:Uri):Bitmap {
         }
     }
     if (pending.isNotEmpty()) {
+        val pendingPhotos = pending.filter { it.payload.kind == "photo" }
+        val pendingSigs = pending.filter { it.payload.kind != "photo" }
         CompactCard {
-            pending.forEach { item ->
-                val label = if (item.payload.kind == "photo") "Foto: ${item.payload.description}" else "Firma"
-                Text("$label · ${item.problem.ifBlank { "Pendiente de envío" }}",
+            pendingSigs.forEach { item ->
+                Text("Firma · ${item.problem.ifBlank { "Pendiente de envío" }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (item.problem.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFFFD458))
             }
+            if (pendingPhotos.isNotEmpty()) {
+                Text("Fotos pendientes de envío (${pendingPhotos.size})",
+                    style = MaterialTheme.typography.labelLarge, color = Color(0xFFFFD458))
+                pendingPhotos.forEach { item ->
+                    val bmp = remember(item.payload.event_id) {
+                        runCatching {
+                            val bytes = Base64.decode(item.payload.image, Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        }.getOrNull()
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = item.payload.description,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(item.payload.description.ifBlank { "Foto sin descripción" },
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(item.problem.ifBlank { "Pendiente de envío" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (item.problem.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFFFD458))
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    val serverPhotos = form.photos.orEmpty()
+    var previewPhoto by remember { mutableStateOf<Pair<Bitmap, String>?>(null) }
+    if (serverPhotos.isNotEmpty()) {
+        FormGroup("Fotografías subidas (${serverPhotos.size})", step = 9, fixed = true) {
+            serverPhotos.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { p ->
+                        val cacheKey = "${report.id}:${p.id}"
+                        LaunchedEffect(report.id, p.id, vm.online) {
+                            if (vm.online && !vm.reportPhotoCache.containsKey(cacheKey)) {
+                                vm.loadReportPhoto(report.id, p.id)
+                            }
+                        }
+                        val bmp = vm.reportPhotoCache[cacheKey]
+                        val caption = p.descripcion.ifBlank { "Foto #${p.id}" }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.045f))
+                                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(10.dp))
+                                .clickable(enabled = bmp != null) {
+                                    if (bmp != null) previewPhoto = bmp to caption
+                                }
+                        ) {
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = caption,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(115.dp)
+                                )
+                            } else {
+                                Box(
+                                    Modifier.fillMaxWidth().height(115.dp).background(Color(0xFF07111F)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (vm.online) "Cargando..." else "Sin conexión",
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFF8DA6C4)
+                                    )
+                                }
+                            }
+                            Text(
+                                caption,
+                                modifier = Modifier.padding(8.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    previewPhoto?.let { (bmp, caption) ->
+        FullPhotoPreviewDialog(bmp, caption) { previewPhoto = null }
     }
 }
 

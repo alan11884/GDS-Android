@@ -422,63 +422,14 @@ internal fun ModuleActions09(row:ModuleRow){
 internal fun Monitor09(report:CachedReport){
     val vm=LocalOperationsVm.current ?: return
     if(vm.user?.role !in listOf("admin","admin_ventas","soporte_tecnico"))return
-    val mapContext11=androidx.compose.ui.platform.LocalContext.current
     var opened by remember(report.id){mutableStateOf(false)}
-    var data by remember(report.id){mutableStateOf<JsonObject?>(null)}
-    var error by remember(report.id){mutableStateOf("")}
-    var loading by remember(report.id){mutableStateOf(false)}
-    fun refresh(){loading=true;error="";vm.loadMonitor09(report.id){result->loading=false;result.fold({data=it},{error=it.message.orEmpty()})}}
-    OutlinedButton(onClick={opened=true;refresh()},enabled=vm.online&&!vm.busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small){Text("Consultar monitoreo y visitas")}
-    LaunchedEffect(opened,report.id,vm.online){
-        if(opened && vm.online)while(true){kotlinx.coroutines.delay(15_000);if(!vm.busy&&!loading)refresh()}
+    OutlinedButton(onClick={opened=true},enabled=vm.online&&!vm.busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small){
+        Text("Abrir monitoreo en vivo y visitas")
     }
-    if(opened)AlertDialog(onDismissRequest={opened=false},title={SectionBar("Monitoreo · #${report.id}")},text={Column(Modifier.fillMaxWidth().heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-        data?.let{d->
-            fun value(o:JsonObject,k:String)=o.get(k)?.takeUnless{it.isJsonNull}?.asString.orEmpty()
-            SectionBar("Datos de servicio", 1)
-            DetailLine("Estado",adminLabel(value(d,"status")))
-            DetailLine("Última actividad",value(d,"last_activity"))
-            DetailLine("Personal",value(d,"personnel"))
-            DetailLine("Entrega",value(d,"deadline"))
-            SectionBar("Ubicación y recorrido", 2)
-            val points=d.getAsJsonArray("points")
-            if(points!=null&&points.size()>0){
-                val p=points[points.size()-1].asJsonObject
-                DetailLine("Última ubicación",value(p,"lat")+", "+value(p,"lng"))
-                DetailLine("Captura",value(p,"captured_at").ifBlank{value(p,"created_at")})
-                if(vm.user?.role=="admin")OutlinedButton(onClick={
-                    val lat=value(p,"lat").toDoubleOrNull();val lng=value(p,"lng").toDoubleOrNull()
-                    if(lat!=null&&lng!=null&&lat in -90.0..90.0&&lng in -180.0..180.0){
-                        val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("geo:$lat,$lng?q=$lat,$lng"))
-                        try{mapContext11.startActivity(intent)}catch(e:android.content.ActivityNotFoundException){error="No hay una aplicación de mapas instalada."}
-                    }
-                },modifier=Modifier.fillMaxWidth()){Text("Abrir última ubicación en mapas")}
-                DetailLine("Puntos recientes",points.size().toString())
-                val coords=points.toList().mapNotNull{el->runCatching{val o=el.asJsonObject;Pair(o.get("lat").asDouble,o.get("lng").asDouble)}.getOrNull()}
-                RoutePreview09(coords)
-            }else Text("Sin coordenadas registradas.")
-            SectionBar("Visitas", 3)
-            d.getAsJsonArray("visits")?.toList()?.forEach{el->val v=el.asJsonObject;HorizontalDivider();Text("Visita #${value(v,"id")}");listOf("fecha" to "Fecha prevista","personal" to "Personal","hora_salida_oficina" to "Salida","hora_regreso_oficina" to "Regreso","estado_documentacion" to "Estado").forEach{(k,l)->DetailLine(l,value(v,k))};if(value(v,"hora_salida_oficina").isNotBlank())value(v,"id").toLongOrNull()?.let{VisitDocument09(report.id,it);if(value(v,"estado_documentacion")=="finalizada")AdminWord11("reportes",report.id,it)}}
-        }
-    }},confirmButton={TextButton(onClick={refresh()},enabled=vm.online&&!vm.busy&&!loading){Text("Actualizar")}},dismissButton={TextButton(onClick={opened=false}){Text("Cerrar")}})
-}
-
-@Composable
-private fun RoutePreview09(points:List<Pair<Double,Double>>){
-    if(points.isEmpty())return
-    val color=MaterialTheme.colorScheme.primary
-    val surface=MaterialTheme.colorScheme.surfaceVariant
-    Text("Últimos puntos GPS del servicio (sin mapa base ni conexión entre visitas)",style=MaterialTheme.typography.bodySmall)
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(180.dp)){
-        drawRect(surface)
-        val minLat=points.minOf{it.first};val maxLat=points.maxOf{it.first};val minLng=points.minOf{it.second};val maxLng=points.maxOf{it.second}
-        val latSpan=(maxLat-minLat).coerceAtLeast(0.00001);val lngSpan=(maxLng-minLng).coerceAtLeast(0.00001)
-        val pad=12.dp.toPx();val w=(size.width-2*pad).coerceAtLeast(1f);val h=(size.height-2*pad).coerceAtLeast(1f)
-        val scale=minOf(w/lngSpan,h/latSpan)
-        fun pos(p:Pair<Double,Double>)=androidx.compose.ui.geometry.Offset((size.width/2+(p.second-(minLng+maxLng)/2)*scale).toFloat(),(size.height/2-(p.first-(minLat+maxLat)/2)*scale).toFloat())
-        points.forEach{p->drawCircle(color,2.dp.toPx(),pos(p))}
-        drawCircle(color,5.dp.toPx(),pos(points.last()))
+    if(opened){
+        LiveMonitorDetailDialog(
+            reportId = report.id,
+            onDismiss = { opened = false }
+        )
     }
 }

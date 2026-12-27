@@ -440,6 +440,26 @@ class GdsViewModel(app: Application) : AndroidViewModel(app) {
         api(s.server).uploadEvidence(s.bearer(),reportId,payload).also{require(it.status=="ok")}
     },done,true)
     fun loadMonitor09(id:Long,done:(Result<com.google.gson.JsonObject>)->Unit)=request09({s->api(s.server).monitor09(s.bearer(),id)},done)
+    fun loadLiveMonitorList(done:(Result<com.google.gson.JsonObject>)->Unit)=request09({s->api(s.server).monitorList(s.bearer())},done)
+    val reportPhotoCache = mutableStateMapOf<String, android.graphics.Bitmap?>()
+    fun loadReportPhoto(reportId:Long, photoId:Long, force:Boolean=false, done:(android.graphics.Bitmap?)->Unit={}) {
+        val key = "$reportId:$photoId"
+        if (!force && reportPhotoCache.containsKey(key)) { done(reportPhotoCache[key]); return }
+        request09({ s ->
+            val bytes = api(s.server).reportPhoto(s.bearer(), reportId, photoId).use { body ->
+                withContext(Dispatchers.IO) {
+                    val max = 4 * 1024 * 1024
+                    require(body.contentLength() <= max)
+                    body.bytes()
+                }
+            }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }, { res ->
+            val bmp = res.getOrNull()
+            if (bmp != null) reportPhotoCache[key] = bmp
+            done(bmp)
+        })
+    }
     fun uploadQuote09(id:Long,uri:android.net.Uri,event:String,comment:String,done:(Result<OpReceipt09>)->Unit)=request09({s->
         val resolver=getApplication<Application>().contentResolver
         val file=withContext(Dispatchers.IO){
@@ -649,6 +669,24 @@ class GdsViewModel(app: Application) : AndroidViewModel(app) {
     var module by remember { mutableStateOf("levantamientos") }; var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = vm.rows.firstOrNull { it.id == selectedId }
     val user = vm.user
+    val notifContext = androidx.compose.ui.platform.LocalContext.current
+    val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) {}
+    LaunchedEffect(user?.id) {
+        if (user != null) {
+            NotificationsHelper.ensureChannel(notifContext)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !NotificationsHelper.hasPermission(notifContext)) {
+                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+            while (true) {
+                if (vm.online) {
+                    NotificationsHelper.pollAndNotify(notifContext)
+                }
+                kotlinx.coroutines.delay(15_000)
+            }
+        }
+    }
     LaunchedEffect(user?.id, user?.role) {
         android.util.Log.i("GDS_AUTH", "Pantalla; autenticado=${user != null}; rol=${user?.role ?: "ninguno"}")
     }
@@ -800,7 +838,11 @@ class GdsViewModel(app: Application) : AndroidViewModel(app) {
                     } else if (executivePanel) listStates.SaveableStateProvider(panelPage) {
                         AdminRecords(Modifier.weight(1f), "Reportes", vm.moduleRows, vm.rows) { selectedId = it.id }
                     } else ReportList(vm.rows, Modifier.weight(1f)) { selectedId = it.id }
-                    "Módulos" -> if (sales && module == "cotizaciones") {
+                    "Módulos" -> if (module == "Monitoreo" && (executivePanel || support)) {
+                        LiveMonitorPanel(Modifier.weight(1f)) { rId ->
+                            tab = "Reportes"; selectedId = rId
+                        }
+                    } else if (sales && module == "cotizaciones") {
                         SalesQuotes(Modifier.weight(1f), vm.moduleRows)
                     } else if (admin || (sales && operationalSections.any { it.key == module })) {
                         AdminRecords(Modifier.weight(1f), module, vm.moduleRows, vm.rows) {

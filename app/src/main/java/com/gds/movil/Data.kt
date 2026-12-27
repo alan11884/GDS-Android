@@ -88,6 +88,8 @@ interface Api {
     @GET("operations/{module}/{id}/") suspend fun operations09(@Header("Authorization") token:String,@Path("module") module:String,@Path("id") id:Long):OpMenu09
     @POST("operations/{module}/{id}/execute/") suspend fun execute09(@Header("Authorization") token:String,@Path("module") module:String,@Path("id") id:Long,@Body command:OpRequest09):OpReceipt09
     @GET("reportes/{id}/monitor/") suspend fun monitor09(@Header("Authorization") token:String,@Path("id") id:Long):com.google.gson.JsonObject
+    @Streaming @GET("reportes/{id}/fotos/{photo}/") suspend fun reportPhoto(@Header("Authorization") token:String,@Path("id") id:Long,@Path("photo") photo:Long):okhttp3.ResponseBody
+    @GET("monitoreo/") suspend fun monitorList(@Header("Authorization") token:String):com.google.gson.JsonObject
     @POST("reportes/{id}/close/") suspend fun closeVisit(@Header("Authorization") token:String,@Path("id") id:Long,@Body payload:ClosePayload):CloseReceipt
     @POST("reportes/{id}/evidence/") suspend fun uploadEvidence(@Header("Authorization") token:String,@Path("id") id:Long,@Body payload:EvidencePayload):EvidenceReceipt
     @POST("reportes/{id}/tracking/") suspend fun track(@Header("Authorization") token:String,@Path("id") id:Long,@Body payload:TrackRequest):TrackReceipt
@@ -95,6 +97,7 @@ interface Api {
     @POST("reportes/{id}/form/save/") suspend fun saveService(@Header("Authorization") token:String,@Path("id") id:Long,@Body capture:ServiceCapture):NoteReceipt
     @GET("modules/") suspend fun modules(@Header("Authorization") token:String):ModuleIndex
     @GET("modules/{key}/") suspend fun moduleRows(@Header("Authorization") token:String,@Path("key") key:String,@RetrofitQuery("after_id") after:Long):ModulePage
+    @GET("notifications/") suspend fun notificationsFeed(@Header("Authorization") token:String,@RetrofitQuery("unread_only") unreadOnly:Int=1,@RetrofitQuery("after") after:Long?=null,@RetrofitQuery("limit") limit:Int=20):com.google.gson.JsonObject
     @POST("reportes/{id}/note/") suspend fun saveNote(@Header("Authorization") token:String,@Path("id") id:Long,@Body note:NoteRequest):NoteReceipt
     @GET("health/") suspend fun health(): Health
     @POST("auth/login/") suspend fun login(@Body login: Login): Tokens
@@ -193,7 +196,8 @@ internal fun ServiceForm.documentWindowOpen(now: java.time.Instant = java.time.I
     return runCatching { !now.isAfter(java.time.OffsetDateTime.parse(deadline).toInstant()) }.getOrDefault(false)
 }
 
-data class ServiceForm(val id:Long,val status:String,val base_version:String,val editable:Boolean,val can_start:Boolean,val fields:Map<String,String>,val tecnicos:String?,val proyectista:String?,val fecha_limite_entrega:String?,val visit_id:Long?,val fecha_real:String?,val hora_inicio_real:String?,val hora_fin_real:String?,val visitas:List<Map<String,com.google.gson.JsonElement>>,val materials:List<ServiceMaterial>,val photo_count:Int,val has_signature:Boolean,val offline_start_visit_id:Long?=null,val offline_start_offer:StartOffer10?=null)
+data class ServicePhotoRef(val id:Long,val descripcion:String="",val created_at:String="")
+data class ServiceForm(val id:Long,val status:String,val base_version:String,val editable:Boolean,val can_start:Boolean,val fields:Map<String,String>,val tecnicos:String?,val proyectista:String?,val fecha_limite_entrega:String?,val visit_id:Long?,val fecha_real:String?,val hora_inicio_real:String?,val hora_fin_real:String?,val visitas:List<Map<String,com.google.gson.JsonElement>>,val materials:List<ServiceMaterial>,val photo_count:Int,val has_signature:Boolean,val offline_start_visit_id:Long?=null,val offline_start_offer:StartOffer10?=null,val photos:List<ServicePhotoRef>?=null)
 data class ServiceCapture(val event_id:String,val base_version:String,val visit_id:Long,val fields:Map<String,String>,val materials:List<ServiceMaterial>,val fecha_real:String?,val hora_inicio_real:String?,val hora_fin_real:String?)
 @Entity(tableName="service_queue",primaryKeys=["owner","reportId"])
 data class PendingService(val owner:String,val reportId:Long,val eventId:String,val payload:String,val problem:String="")

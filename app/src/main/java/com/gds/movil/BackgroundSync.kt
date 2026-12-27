@@ -22,6 +22,9 @@ internal object BackgroundSync {
         val work = PeriodicWorkRequestBuilder<PendingSyncWorker>(15, TimeUnit.MINUTES)
             .setConstraints(network).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork("gds-pending-periodic", ExistingPeriodicWorkPolicy.KEEP, work)
+        val notifWork = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(network).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("gds-notif-periodic", ExistingPeriodicWorkPolicy.KEEP, notifWork)
     }
     fun kick(context: Context) {
         val work = OneTimeWorkRequestBuilder<PendingSyncWorker>().setConstraints(network)

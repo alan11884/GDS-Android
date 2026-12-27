@@ -44,6 +44,7 @@ internal val adminSections = listOf(
     AdminSection("levantamientos", "Site Surveys", Icons.Default.Place, Sky, "Surveys"),
     AdminSection("cotizaciones", "Cotizaciones", Icons.Default.ShoppingCart, Emerald, "Cotiz."),
     AdminSection("Reportes", "Reportes", Icons.AutoMirrored.Filled.List, Gold),
+    AdminSection("Monitoreo", "Monitoreo", Icons.Default.LocationOn, Sky, "Monit."),
     AdminSection("visitas", "Visitas", Icons.Default.DateRange, Lavender),
     AdminSection("fotograficos", "Fotográficos", Icons.Default.Face, Sky),
     AdminSection("memorias", "Memorias", Icons.Default.Build, Lavender),
@@ -54,7 +55,7 @@ internal val adminSections = listOf(
 ).associateBy { it.key }
 
 internal val operationalSections = listOf("Inicio", "levantamientos", "cotizaciones", "Reportes",
-    "visitas", "fotograficos", "memorias", "notificaciones", "Cola", "Conexión")
+    "Monitoreo", "visitas", "fotograficos", "memorias", "notificaciones", "Cola", "Conexión")
     .map { adminSections.getValue(it) }
 
 @Composable
