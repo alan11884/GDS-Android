@@ -17,8 +17,13 @@ import androidx.work.WorkerParameters
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import retrofit2.HttpException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal object NotificationsHelper {
+    private val polling = Mutex()
     private const val CHANNEL_ID = "gds_alerts_v1"
     private const val CHANNEL_NAME = "Alertas GDS"
     private const val PREFS = "gds_notif_state"
@@ -61,9 +66,19 @@ internal object NotificationsHelper {
     }
 
     suspend fun pollAndNotify(context: Context) {
+        if (!hasPermission(context) || !polling.tryLock()) return
+        try {
+            withContext(Dispatchers.IO) { poll(context) }
+        } finally {
+            polling.unlock()
+        }
+    }
+
+    private suspend fun poll(context: Context) {
         ensureChannel(context)
         val vault = Vault(context)
         var current = vault.load() ?: return
+        if (current.tokens.user.role == "almacen") return
         val owner = current.owner()
         val remote = runCatching { api(current.server) }.getOrNull() ?: return
 
@@ -72,10 +87,18 @@ internal object NotificationsHelper {
             remote.notificationsFeed(current.bearer(), unreadOnly = 1, after = if (lastId > 0L) lastId else null, limit = 20)
         } catch (e: HttpException) {
             if (e.code() != 401) return
-            val tokens = runCatching { remote.refresh(Refresh(current.tokens.refresh_token)) }.getOrNull() ?: return
-            if (tokens.user.id != current.tokens.user.id) return
-            current = current.copy(tokens = tokens, validatedAt = System.currentTimeMillis())
-            vault.save(current)
+            SyncGate.mutex.withLock {
+                val latest = vault.load() ?: return
+                if (latest.owner() != owner || latest.tokens.user.role != current.tokens.user.role) return
+                if (latest.bearer() != current.bearer()) {
+                    current = latest
+                } else {
+                    val tokens = runCatching { remote.refresh(Refresh(latest.tokens.refresh_token)) }.getOrNull() ?: return
+                    if (tokens.user.id != latest.tokens.user.id || tokens.user.role != latest.tokens.user.role) return
+                    current = latest.copy(tokens = tokens, validatedAt = System.currentTimeMillis())
+                    vault.save(current)
+                }
+            }
             runCatching {
                 remote.notificationsFeed(current.bearer(), unreadOnly = 1, after = if (lastId > 0L) lastId else null, limit = 20)
             }.getOrNull() ?: return
@@ -96,12 +119,12 @@ internal object NotificationsHelper {
             runCatching { it.get("id").asLong }.getOrDefault(0L)
         }
 
-        if (hasPermission(context)) {
+        if (hasPermission(context) && vault.load()?.owner() == owner) {
             toNotify.forEach { item ->
                 showSystemNotification(context, item)
             }
+            saveLastSeenId(context, owner, maxId)
         }
-        saveLastSeenId(context, owner, maxId)
     }
 
     private fun showSystemNotification(context: Context, item: JsonObject) {

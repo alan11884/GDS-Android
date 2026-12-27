@@ -20,6 +20,7 @@ secrets/
 *.jks
 *.keystore
 *.crt
+!app/src/main/res/raw/gds_ca.crt
 *.cer
 *.der
 id_rsa*
