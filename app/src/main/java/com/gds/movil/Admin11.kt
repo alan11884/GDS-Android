@@ -36,6 +36,7 @@ import com.google.gson.JsonObject
     var error by remember(id){mutableStateOf("")}
     var loading by remember(id){mutableStateOf(false)}
     fun load(){loading=true;error="";vm.adminExpenses11(id){r->loading=false;r.fold({data=it},{error=it.message.orEmpty()})}}
+    ParquePreview(id)
     OutlinedButton(onClick={opened=true;load()},enabled=vm.online&&!vm.busy,modifier=Modifier.fillMaxWidth()){Text("Consultar gastos administrativos")}
     if(opened)AlertDialog(onDismissRequest={opened=false},title={Text("Gastos · #$id")},text={Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())

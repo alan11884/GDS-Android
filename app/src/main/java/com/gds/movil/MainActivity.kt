@@ -338,6 +338,8 @@ class GdsViewModel(app: Application) : AndroidViewModel(app) {
         require(drafts.load(s.owner(),report.id)?.let{it.visit_id==visit}!=false){"Hay un borrador de otra visita. Guárdalo primero."}
         api(s.server).historicalForm10(s.bearer(),report.id,visit).also{require(it.id==report.id && it.visit_id==visit && it.base_version.startsWith("closed:"))}.copy(can_start=false)
     },done)
+    fun parquePreview(id: Long, cursor: String, done: (Result<ParquePage>) -> Unit) =
+        request09({ s -> api(s.server).parquePreview(s.bearer(), id, cursor) }, done)
     fun adminExpenses11(id:Long,done:(Result<com.google.gson.JsonObject>)->Unit)=request09({s->api(s.server).adminExpenses11(s.bearer(),id)},done)
     fun adminWord11(module:String,id:Long,visit:Long,uri:android.net.Uri,done:(Result<Unit>)->Unit)=request09({s->
         val bytes=api(s.server).adminWord11(s.bearer(),module,id,visit).use{body->withContext(Dispatchers.IO){val max=32*1024*1024;require(body.contentLength()<=max);body.byteStream().use{stream->val out=java.io.ByteArrayOutputStream();val b=ByteArray(8192);while(true){val n=stream.read(b);if(n<0)break;require(out.size()+n<=max){"Documento mayor de 32 MB."};out.write(b,0,n)};out.toByteArray()}}}

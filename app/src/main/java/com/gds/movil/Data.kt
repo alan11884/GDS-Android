@@ -67,6 +67,9 @@ interface Api {
     @GET("proyectistas/levantamientos/{id}/archivos/") suspend fun projectAttachments12(@Header("Authorization") token:String,@Path("id") id:Long):com.google.gson.JsonObject
     @Multipart @POST("proyectistas/levantamientos/{id}/archivos/subir/") suspend fun projectUpload12(@Header("Authorization") token:String,@Path("id") id:Long,@Part("kind") kind:okhttp3.RequestBody,@Part("description") description:okhttp3.RequestBody,@Part("event_id") event:okhttp3.RequestBody,@Part("version") version:okhttp3.RequestBody,@Part file:okhttp3.MultipartBody.Part):OpReceipt09
     @Streaming @GET("proyectistas/levantamientos/{id}/archivos/{kind}/{attachment}/") suspend fun projectDownload12(@Header("Authorization") token:String,@Path("id") id:Long,@Path("kind") kind:String,@Path("attachment") attachment:Long):okhttp3.ResponseBody
+    @GET("admin/reportes/{id}/gastos/parque/")
+    suspend fun parquePreview(@Header("Authorization") token: String, @Path("id") id: Long,
+                              @RetrofitQuery("despues_de") cursor: String): ParquePage
     @GET("admin/reportes/{id}/gastos/") suspend fun adminExpenses11(@Header("Authorization") token:String,@Path("id") id:Long):com.google.gson.JsonObject
     @Streaming @GET("admin/documentos/{module}/{id}/{visit}/word/") suspend fun adminWord11(@Header("Authorization") token:String,@Path("module") module:String,@Path("id") id:Long,@Path("visit") visit:Long):okhttp3.ResponseBody
     @POST("tecnico/levantamientos/") suspend fun createSurvey10(@Header("Authorization") token:String,@Body payload:Map<String,String>):OpReceipt09
