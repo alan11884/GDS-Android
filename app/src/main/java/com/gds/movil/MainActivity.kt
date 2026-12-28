@@ -338,6 +338,8 @@ class GdsViewModel(app: Application) : AndroidViewModel(app) {
         require(drafts.load(s.owner(),report.id)?.let{it.visit_id==visit}!=false){"Hay un borrador de otra visita. Guárdalo primero."}
         api(s.server).historicalForm10(s.bearer(),report.id,visit).also{require(it.id==report.id && it.visit_id==visit && it.base_version.startsWith("closed:"))}.copy(can_start=false)
     },done)
+    fun importParque(id: Long, selection: ParqueSelection, done: (Result<ParqueImportResult>) -> Unit) =
+        request09({ s -> api(s.server).importParque(s.bearer(), id, selection) }, done)
     fun parquePreview(id: Long, cursor: String, done: (Result<ParquePage>) -> Unit) =
         request09({ s -> api(s.server).parquePreview(s.bearer(), id, cursor) }, done)
     fun adminExpenses11(id:Long,done:(Result<com.google.gson.JsonObject>)->Unit)=request09({s->api(s.server).adminExpenses11(s.bearer(),id)},done)

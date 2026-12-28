@@ -50,6 +50,6 @@ import com.google.gson.JsonObject
                 row.entrySet().filterNot{it.value.isJsonNull}.forEach{(k,v)->DetailLine(k.replace('_',' '),v.asString)}
             }
         }
-        Text("Para registrar, editar o eliminar un gasto local, abre Gestionar registro. Los comprobantes y la importación externa siguen en la web.",style=MaterialTheme.typography.bodySmall)
+        Text("Para administrar gastos locales, abre Gestionar registro. Para importar, abre Ver gastos de Parque Vehicular.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(enabled=!loading&&!vm.busy&&vm.online,onClick={load()}){Text("Actualizar")}},dismissButton={TextButton(onClick={opened=false}){Text("Cerrar")}})
 }

@@ -1,6 +1,8 @@
 package com.gds.movil
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -16,8 +18,11 @@ data class ParqueTrip(
 )
 data class ParqueExpense(
     val concept: String, val category_label: String?, val expense_date: String,
-    val payment: String?, val amount: String, val imported_report_id: Long?
+    val payment: String?, val amount: String, val imported_report_id: Long?,
+    val external_id: String?, val signature: String?
 )
+data class ParqueSelection(val receipt: Long, val selection: Map<String, String>)
+data class ParqueImportResult(val created_count: Int, val skipped_count: Int)
 
 @Composable
 internal fun ParquePreview(id: Long) {
@@ -32,6 +37,11 @@ internal fun ParquePreview(id: Long) {
     var page by remember { mutableStateOf<ParquePage?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf(emptySet<ParqueExpense>()) }
+    var receipt by remember { mutableStateOf<ParqueTrip?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
     val ready = vm.online && !vm.busy
     LaunchedEffect(cursors, attempt) {
         failed = false
@@ -42,13 +52,15 @@ internal fun ParquePreview(id: Long) {
         }
     }
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = { if (!importing) open = false },
         title = { Text("Parque Vehicular") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Vista previa · Reporte #$id · MXN", style = MaterialTheme.typography.titleSmall)
-                Text("Se muestran todos los viajes disponibles. Consultarlos no agrega gastos al reporte.",
+                Text("Se muestran todos los viajes. Selecciona gastos de una comprobación a la vez.",
                     style = MaterialTheme.typography.bodySmall)
+                if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.bodyMedium)
+                if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val data = page
                 when {
                     failed -> Text("No se pudo consultar Parque Vehicular. Revisa tu conexión y vuelve a intentar.",
@@ -57,11 +69,20 @@ internal fun ParquePreview(id: Long) {
                     data.trips.isEmpty() -> Text("No hay comprobaciones disponibles.")
                     else -> key(cursors, attempt) {
                         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(data.trips, key = { it.id }) { trip -> TripSummary(trip, id) }
+                            items(data.trips, key = { it.id }) { trip ->
+                                TripSummary(trip, id, selected, ready && (receipt == null || receipt == trip)) { row ->
+                                    notice = ""
+                                    selected = if (row in selected) selected - row else selected + row
+                                    receipt = if (selected.isEmpty()) null else trip
+                                }
+                            }
                         }
                     }
                 }
-                if (data != null || failed) {
+                if (selected.isNotEmpty()) {
+                    Text("Viaje #${receipt?.trip_id} · ${selected.size} gasto(s) · MXN $ ${selected.sumOf { it.amount.toBigDecimal() }}",
+                        style = MaterialTheme.typography.titleSmall)
+                } else if (data != null || failed) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         TextButton(enabled = ready && cursors.size > 1, onClick = { cursors = cursors.dropLast(1) }) {
@@ -74,17 +95,60 @@ internal fun ParquePreview(id: Long) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } },
+        confirmButton = {
+            if (selected.isEmpty()) TextButton(onClick = { open = false }) { Text("Cerrar") }
+            else Button(enabled = ready && !importing, onClick = { confirming = true }) { Text("Importar") }
+        },
         dismissButton = {
-            TextButton(enabled = ready && (failed || page != null), onClick = { attempt++ }) {
+            if (selected.isNotEmpty()) TextButton(enabled = !importing, onClick = {
+                selected = emptySet()
+                receipt = null
+            }) { Text("Deseleccionar") }
+            else TextButton(enabled = ready && (failed || page != null), onClick = { notice = ""; attempt++ }) {
                 Text(if (failed) "Reintentar" else "Actualizar")
             }
         }
     )
+    val trip = receipt
+    if (confirming && trip != null) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("¿Importar al reporte #$id?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Viaje #${trip.trip_id} · ${trip.plates ?: "Sin placas"} · Comprobación #${trip.id}")
+                    LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(selected.toList()) { Text("${it.concept} · $ ${it.amount}") }
+                    }
+                    Text("Total MXN $ ${selected.sumOf { it.amount.toBigDecimal() }}", style = MaterialTheme.typography.titleMedium)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancelar") } },
+            confirmButton = {
+                Button(enabled = ready && !importing, onClick = {
+                    val payload = ParqueSelection(trip.id, selected.associate { it.external_id!! to it.signature!! })
+                    confirming = false
+                    importing = true
+                    vm.importParque(id, payload) { result ->
+                        importing = false
+                        selected = emptySet()
+                        receipt = null
+                        page = null
+                        notice = result.fold(
+                            { "Reporte #$id · Importados ${it.created_count} · Omitidos ${it.skipped_count}" },
+                            { "No se confirmó la importación. Revisa los gastos antes de volver a seleccionarlos." }
+                        )
+                        if (vm.online) attempt++ else failed = true
+                    }
+                }) { Text("Confirmar") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun TripSummary(trip: ParqueTrip, reportId: Long) {
+private fun TripSummary(trip: ParqueTrip, reportId: Long, selected: Set<ParqueExpense>,
+                        enabled: Boolean, toggle: (ParqueExpense) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -103,7 +167,16 @@ private fun TripSummary(trip: ParqueTrip, reportId: Long) {
             }
             if (expanded) trip.expenses.forEach { expense ->
                 HorizontalDivider()
-                Text("${expense.concept} · $ ${expense.amount}", style = MaterialTheme.typography.titleSmall)
+                val available = expense.imported_report_id == null && !expense.external_id.isNullOrBlank() &&
+                    !expense.signature.isNullOrBlank() && expense.amount.toBigDecimalOrNull() != null
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                    value = expense in selected, enabled = enabled && available, role = Role.Checkbox,
+                    onValueChange = { toggle(expense) }
+                ), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (available) Checkbox(checked = expense in selected, onCheckedChange = null,
+                        enabled = enabled, modifier = Modifier.padding(end = 8.dp))
+                    Text("${expense.concept} · $ ${expense.amount}", style = MaterialTheme.typography.titleSmall)
+                }
                 Text(listOfNotNull(expense.expense_date, expense.category_label, expense.payment).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall)
                 expense.imported_report_id?.let { target ->
