@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +61,7 @@ private val reportFormSections = listOf(
     ),
     ReportSectionDef(
         "Programación de visita y personal",
-        listOf("proyectista", "tecnico", "fecha", "inicio", "fin", "colaboradores", "plazo")
+        listOf("proyectista", "tecnico", "vehicle_id", "conductor_id", "fecha", "inicio", "fin", "colaboradores", "plazo")
     ),
     ReportSectionDef(
         "Falla y solución",
@@ -119,6 +121,57 @@ private fun encodeReportBitmap(bitmap: Bitmap, signature: Boolean = false): Stri
     val raw = bytes.toByteArray()
     require(raw.size <= 900_000) { "Imagen demasiado grande" }
     return Base64.encodeToString(raw, Base64.NO_WRAP)
+}
+
+internal fun OpField09.isTransportField() =
+    key == "vehicle_id" || key == "conductor_id" || key.startsWith("conductor_id_")
+
+@Composable
+internal fun TransportSelector(field: OpField09, value: String, enabled: Boolean, select: (String) -> Unit) {
+    var open by remember(field.key) { mutableStateOf(false) }
+    val vehicle = field.key == "vehicle_id"
+    val current = field.options.firstOrNull { it.value == value }
+    val clearLabel = if (vehicle) "Sin vehículo" else "Sin conductor"
+    ReportLabel(field.label + " (opcional)")
+    OutlinedButton(
+        onClick = { open = true },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.small
+    ) {
+        Text(current?.label ?: if (value.isEmpty()) clearLabel else "Asignación actual #$value")
+    }
+    if (open && enabled) {
+        var query by remember { mutableStateOf("") }
+        val results = field.options.filter { it.value.isNotEmpty() && it.label.contains(query.trim(), true) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(field.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text(if (vehicle) "Nombre o placas" else "Nombre o usuario") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (results.isEmpty()) Text(if (query.isBlank()) "Sin opciones disponibles" else "Sin coincidencias")
+                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                        items(results, key = { it.value }) { option ->
+                            TextButton(
+                                onClick = { select(option.value); open = false },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(option.label, Modifier.weight(1f))
+                                RadioButton(selected = option.value == value, onClick = null)
+                            }
+                        }
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+            confirmButton = { TextButton(onClick = { select(""); open = false }) { Text(clearLabel) } }
+        )
+    }
 }
 
 private fun loadReportBitmap(context: android.content.Context, uri: Uri): Bitmap {
@@ -257,7 +310,7 @@ internal fun FullReportFormDialog(
         clientLocationEditor(reportId, values, !loading && !attempted, lookup, onChange = clients.applyFields)
     } else null
     val extraFields = remember(schema, location != null) {
-        schema.filter { it.key !in groupedKeys && (location == null || it.key !in setOf("lat", "lng")) }
+        schema.filter { it.key !in groupedKeys && !it.isTransportField() && (location == null || it.key !in setOf("lat", "lng")) }
     }
     val busy = loading || evidenceBusy
     var showMissing by remember(reportId) { mutableStateOf(false) }
@@ -385,6 +438,8 @@ internal fun FullReportFormDialog(
                                 if (clients != null && (f.key == "cliente" || f.key == "direccion")) {
                                     ClientHistoryInput(f.key, caption, value, !loading && !attempted,
                                         clients.search, { clients.select(it, survey = false) }) { onChange(f.key, it) }
+                                } else if (f.isTransportField()) {
+                                    TransportSelector(f, value, !loading && !attempted) { onChange(f.key, it) }
                                 } else if (adminCreate && f.key == "tecnico" && f.multiple) {
                                     AssignTechnicians(f, caption, value, !loading && !attempted) { onChange(f.key, it) }
                                 } else if (f.multiple) {
@@ -444,7 +499,10 @@ internal fun FullReportFormDialog(
                             var stepIndex = if (location != null) 3 else 1
                             reportFormSections.forEach { section ->
                                 if (location != null && "cliente" in section.keys) return@forEach
-                                val sectionFields = section.keys.mapNotNull { byKey[it] }
+                                val sectionFields = section.keys.flatMap { key ->
+                                    if (key == "conductor_id") schema.filter { it.key == key || it.key.startsWith("conductor_id_") }
+                                    else listOfNotNull(byKey[key])
+                                }
                                 if (sectionFields.isNotEmpty()) {
                                     FormGroup(section.title, step = stepIndex, fixed = true) {
                                         sectionFields.forEach { field -> RenderField(field) }

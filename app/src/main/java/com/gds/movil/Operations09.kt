@@ -381,7 +381,9 @@ internal fun Operations09(module:String,id:Long,label:String="Gestionar registro
                 current.fields.forEach{f->
                     val value=fields[f.key].orEmpty()
                     val caption = if (f.required) "${f.label} *" else f.label
-                    if(f.multiple){
+                    if(f.isTransportField()){
+                        TransportSelector(f, value, !loading && !attempted) { fields = fields + (f.key to it) }
+                    }else if(f.multiple){
                         ReportLabel(caption)
                         val selectedIds=value.split(',').filter{it.isNotBlank()}.toSet()
                         if(f.options.isEmpty())Text("Sin personal disponible.")
