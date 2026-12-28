@@ -59,6 +59,7 @@ def run(tmp, backend):
     from django.core.management import call_command
     from django.contrib.auth import get_user_model
     from dashboard.models import Vehicle, ReportExpense
+    from mobile_api.models import AppRelease
     from external_api.test_bidirectional import ParqueHandler
 
     call_command('migrate', interactive=False, verbosity=0)
@@ -67,6 +68,9 @@ def run(tmp, backend):
         get_user_model().objects.create_user(username=user, email=user+'@example.test',
                                              name=user, role=role, password=password)
     Vehicle.objects.create(nombre='Prueba', placas='TEST04')
+    # Metadata only. No APK is created, downloaded or stored.
+    AppRelease.objects.create(code=15, version='0.13.0', published=True, mandatory=False,
+                              notes='APP-05', size=1024, sha256='a'*64)
     cert, key, store = tmp / 'cert.pem', tmp / 'key.pem', tmp / 'trust.jks'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                     '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:parque-api-interna',

@@ -26,6 +26,12 @@ class App04Test {
         suspend fun bearer(user: String) = "Bearer " + client.login(Login(user, password)).access_token
         val admin = bearer("admin04")
         val tech = bearer("tech04")
+        val release = client.latest(tech)
+        release.validate()
+        check(release.code == BuildConfig.VERSION_CODE && release.version == BuildConfig.VERSION_NAME)
+        check(!release.required && release.minimum == 0 && release.code > 14)
+        check(release.copy(minimum = release.code).required.not())
+        check(release.copy(code = release.code + 1, minimum = release.code + 1).required)
         suspend fun menu(id: Long) = client.operations09(admin, "reportes", id)
         fun OpMenu09.fields(action: String) = actions.single { it.key == action }.fields.associateBy { it.key }
         suspend fun submit(id: Long, action: String, fields: Map<String, String>): Long {

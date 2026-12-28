@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.gds.movil"
     compileSdk = 35
-    defaultConfig { applicationId = "com.gds.movil"; minSdk = 26; targetSdk = 35; versionCode = 14; versionName = "0.12.2" }
+    defaultConfig { applicationId = "com.gds.movil"; minSdk = 26; targetSdk = 35; versionCode = 15; versionName = "0.13.0" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
